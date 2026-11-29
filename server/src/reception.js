@@ -143,6 +143,8 @@ function summarize(room, st) {
     charges: status === 'revisada' ? [...new Set(pending.map((i) => i.charge).filter(Boolean))] : [],
     double_cycle: !!room.double_cycle,
     pending_checkout: !!room.pending_checkout,
+    // La asignación dura mientras haya trabajo: surtida (o confirmada) ya no es de nadie.
+    ...(status === 'surtida' ? { worker_id: null, worker_name: null } : {}),
   };
 }
 
@@ -215,6 +217,12 @@ export function setGuest(roomId, { guest_name, flight_time, review, worker_id, d
   const noMinibar = db.prepare(`SELECT type FROM rooms WHERE id = ?`).get(roomId)?.type === 'SM';
   const reviewAt = noMinibar ? null : review === true ? Date.now() : review === false ? null : cur?.review_at ?? null;
   const keep = (v, old, map = (x) => x) => (v === undefined ? old ?? null : map(v));
+  // Una salida nueva empieza sin trabajador: la asignación de un ciclo que ya terminó no se arrastra.
+  let oldWorker = cur?.worker_id ?? null;
+  if (review === true && oldWorker) {
+    const row = db.prepare(`${roomSql} WHERE r.id = ?`).get(roomId);
+    if (row && summarize(row, roomStates([roomId]).get(roomId)).status === 'surtida') oldWorker = null;
+  }
   db.prepare(
     `INSERT INTO guests (room_id, guest_name, flight_time, review_at, worker_id, double_cycle, pending_checkout, updated_at, rev)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -226,7 +234,7 @@ export function setGuest(roomId, { guest_name, flight_time, review, worker_id, d
     keep(guest_name, cur?.guest_name, (v) => (v ? String(v).trim() : null)) || null,
     keep(flight_time, cur?.flight_time, (v) => (v ? String(v).trim() : null)) || null,
     reviewAt,
-    keep(worker_id, cur?.worker_id, (v) => v || null),
+    keep(worker_id, oldWorker, (v) => v || null),
     keep(double_cycle, cur?.double_cycle, (v) => (v ? 1 : 0)) ?? 0,
     keep(pending_checkout, cur?.pending_checkout, (v) => (v ? 1 : 0)) ?? 0,
     Date.now(),
@@ -268,14 +276,14 @@ export function setNotes(inspectionId, notes) {
 
 // ---------- Trabajadores ----------
 
+/** Cada trabajador con cuántas habitaciones tiene pendientes (por revisar o revisadas sin cerrar). */
 export function workers() {
+  const count = new Map();
+  for (const r of listRooms()) if (r.worker_id) count.set(r.worker_id, (count.get(r.worker_id) ?? 0) + 1);
   return db
-    .prepare(
-      `SELECT w.id, w.name, COUNT(g.room_id) AS assigned
-         FROM workers w LEFT JOIN guests g ON g.worker_id = w.id
-        WHERE w.active = 1 GROUP BY w.id ORDER BY w.name COLLATE NOCASE`
-    )
-    .all();
+    .prepare(`SELECT id, name FROM workers WHERE active = 1 ORDER BY name COLLATE NOCASE`)
+    .all()
+    .map((w) => ({ ...w, assigned: count.get(w.id) ?? 0 }));
 }
 
 export function createWorker(name) {

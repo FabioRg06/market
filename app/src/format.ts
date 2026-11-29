@@ -129,6 +129,10 @@ export function roomState(
   };
 }
 
+/** La asignación dura mientras haya trabajo: una habitación surtida ya no es de nadie (igual que el servidor). */
+export const releaseDone = <T extends { status: RoomStatus; worker_id?: string | null; worker_name?: string | null }>(r: T): T =>
+  r.status === 'surtida' ? { ...r, worker_id: null, worker_name: null } : r;
+
 /** "2 Agua · 1 Coca-Cola · …" para mostrar lo que falta en una línea. */
 export function missingText(missing: LineItem[]) {
   return missing.map((m) => `${m.quantity} ${m.name}`).join(' · ');

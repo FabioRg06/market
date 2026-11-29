@@ -14,7 +14,7 @@ import type {
   RoomRow,
   SyncPayload,
 } from '../types';
-import { roomState } from '../format';
+import { releaseDone, roomState } from '../format';
 import { uuid } from '../uuid';
 import catalog from '../catalog.json';
 import { CATALOG_ROOMS } from '../rooms';
@@ -212,7 +212,7 @@ function statesFor(rooms: RoomBase[], roomId?: string): RoomRow[] {
     ...args
   );
   const aggBy = new Map(agg.map((a) => [a.room_id, a]));
-  return rooms.map((r) => ({
+  return rooms.map((r) => releaseDone({
     ...r,
     double_cycle: !!r.double_cycle,
     pending_checkout: !!r.pending_checkout,

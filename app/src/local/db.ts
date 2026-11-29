@@ -19,7 +19,7 @@ import type {
   RoomRow,
   RoomType,
 } from '../types';
-import { roomState } from '../format';
+import { releaseDone, roomState } from '../format';
 import { uuid } from '../uuid';
 import catalog from '../catalog.json';
 import { CATALOG_ROOMS } from '../rooms';
@@ -125,7 +125,7 @@ function buildRows(roomIds: { id: string; number: string; block_id: string }[]):
     const res = Math.max(0, ...list.map((i) => i.restocked_at ?? 0)) || null;
     const g = st.guests[r.id];
     const b = st.blocks[r.block_id];
-    return {
+    return releaseDone({
       ...r,
       type: typeOf(r.id),
       block_code: b?.code ?? null,
@@ -138,7 +138,7 @@ function buildRows(roomIds: { id: string; number: string; block_id: string }[]):
       double_cycle: !!g?.double_cycle,
       pending_checkout: !!g?.pending_checkout,
       ...roomState(g?.review_at ?? null, pending, list.some((i) => !i.finished_at), fin, res),
-    };
+    });
   });
 }
 
